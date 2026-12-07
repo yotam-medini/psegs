@@ -102,6 +102,32 @@ class BarenReiter:
                 0, 255
             )
 
+            if False:
+              # Whiten the remaining gray paper/background.
+              # Preserve dark notation; progressively lift lighter pixels.
+              white_point = 235.0
+              flat = np.clip(
+                  255.0 - (255.0 - flat) *
+                  (255.0 - 180.0) / (255.0 - white_point),
+                  0, 255
+              )
+
+            # Lift light gray pixels toward white, preserving dark pixels.
+            black_point = 180.0
+            white_point = 235.0
+
+            lifted = black_point + (
+                (flat - black_point) *
+                (255.0 - black_point) /
+                (white_point - black_point)
+            )
+
+            flat = np.where(
+                flat <= black_point, flat,
+                np.where(flat >= white_point, 255.0, lifted)
+            )
+
+
             # Mild unsharp masking.
             blur = cv2.GaussianBlur(flat, (0, 0), 1.3)
             sharp = np.clip(flat + 0.45 * (flat - blur), 0, 255)
