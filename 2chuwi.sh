@@ -3,9 +3,10 @@
 
 # Gemini suggested:
 # rsync -avm --include='*/' --include='*.pdf' --exclude='extra_folder/' --exclude='temp_*' --exclude='*' /source/path/ /destination/path/
+# CHUWI_IP=192.168.0.90
+CHUWI_IP=192.168.0.196
 
 rsync -avmz --mkpath \
-      --include='*/' --include='*.pdf' \
       --exclude AR-NN/ \
       --exclude audiveris/ \
       --exclude bach/keyboard/ \
@@ -36,7 +37,7 @@ rsync -avmz --mkpath \
       --exclude opus-52-liebeslieder-walzer/score/cpdl/ \
       --exclude other/ \
       --exclude samachti/score/orig/ \
-      --exclude scan.d/ \
+      --exclude **/scan.d/ \
       --exclude scanned/ \
       --exclude score-old/ \
       --exclude scr/ \
@@ -55,5 +56,6 @@ rsync -avmz --mkpath \
       --exclude xlate/ \
       --exclude zamadrigal/ \
       --exclude zimriya-2013/ \
+      --include='*/' --include='*.pdf' \
       --exclude '*' \
-      /home/yotam/music.d/ 192.168.0.90:/home/yotam/music.d/
+      /home/yotam/music.d/ ${CHUWI_IP}:/home/yotam/music.d/
