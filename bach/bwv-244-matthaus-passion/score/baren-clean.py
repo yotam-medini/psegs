@@ -49,7 +49,7 @@ class BarenReiter:
         if self.ok():
             resolution = self.get_resolution(pdf_page)
             ow(f"resolution={resolution}\n")
-            pcmd = "pdftoppm -f 1 -l 1 -r 400 -png"
+            pcmd = "pdftoppm -f 1 -l 1 -r 360 -png"
             cmd = f"{pcmd} -singlefile {pdf_page} {base}"
             self.syscmd(cmd)
         if self.ok():
@@ -109,11 +109,22 @@ class BarenReiter:
             cv2.imwrite(png_clean, sharp.astype(np.uint8))
 
 
-    def png_to_pdf(self, png_clean, fn_pdf, resolution):
+    def OLD_png_to_pdf(self, png_clean, fn_pdf, resolution):
         self.syscmd(f"oxipng -o 6 --quiet {png_clean}")
         if self.ok():
             pagesize = f"{resolution[0]}ptx{resolution[1]}pt"
             cmd = f"img2pdf --pagesize {pagesize} {png_clean} -o {fn_pdf}"
+            self.syscmd(cmd)
+
+    def png_to_pdf(self, png_clean, fn_pdf, resolution):
+        png_4bit = png_clean.replace(".png", "-4bit.png")
+
+        self.syscmd(
+            f"convert {png_clean} -depth 4 {png_4bit}"
+        )
+        if self.ok():
+            pagesize = f"{resolution[0]}ptx{resolution[1]}pt"
+            cmd = (f"img2pdf --pagesize {pagesize} {png_4bit} -o {fn_pdf}")
             self.syscmd(cmd)
 
     def merge(self):
@@ -153,36 +164,3 @@ if __name__ == "__main__":
     p.run()
     rc = p.rc
     sys.exit(rc)
-
-########################################################################
-if len(sys.argv) != 3:
-    print("Usage: enhance-score.py input.png output.png")
-    sys.exit(1)
-
-src = cv2.imread(sys.argv[1], cv2.IMREAD_COLOR)
-if src is None:
-    raise RuntimeError("Cannot read input image")
-
-# BGR: retain the minimum of blue and red.
-# This suppresses magenta/pink highlighter.
-gray = np.minimum(src[:, :, 0], src[:, :, 2]).astype(
-    np.float32
-)
-
-# Estimate slowly varying paper illumination.
-# At 400 DPI, sigma=120 pixels.
-background = cv2.GaussianBlur(
-    gray, (0, 0), sigmaX=120, sigmaY=120
-)
-
-# Flatten the background and make paper nearly white.
-flat = np.clip(
-    gray * (250.0 / np.maximum(background, 1.0)),
-    0, 255
-)
-
-# Mild unsharp masking.
-blur = cv2.GaussianBlur(flat, (0, 0), 1.3)
-sharp = np.clip(flat + 0.45 * (flat - blur), 0, 255)
-
-cv2.imwrite(sys.argv[2], sharp.astype(np.uint8))
