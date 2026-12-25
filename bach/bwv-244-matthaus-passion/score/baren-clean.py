@@ -57,11 +57,6 @@ class BarenReiter:
         if self.ok():
             fn_pdf = self.page_num_get_pdf(page_num)
             self.png_to_pdf(png_clean, fn_pdf, resolution)
-        if False:
-            safe_unlink(pdf_page)
-            safe_unlink(png)
-            safe_unlink(png_clean)
-
 
     def get_resolution(self, pdf_page):
         out_raw = subprocess.check_output((f"pdfinfo {pdf_page}").split())
@@ -81,7 +76,7 @@ class BarenReiter:
         src = cv2.imread(png, cv2.IMREAD_COLOR)
         if src is None:
             ow("Cannot read input image")
-            self.ok = 1
+            self.rc = 1
 
         if self.ok():
             # BGR: retain the minimum of blue and red.
@@ -102,19 +97,9 @@ class BarenReiter:
                 0, 255
             )
 
-            if False:
-              # Whiten the remaining gray paper/background.
-              # Preserve dark notation; progressively lift lighter pixels.
-              white_point = 235.0
-              flat = np.clip(
-                  255.0 - (255.0 - flat) *
-                  (255.0 - 180.0) / (255.0 - white_point),
-                  0, 255
-              )
-
             # Lift light gray pixels toward white, preserving dark pixels.
             black_point = 180.0
-            white_point = 235.0
+            white_point = 225.0
 
             lifted = black_point + (
                 (flat - black_point) *
@@ -135,23 +120,25 @@ class BarenReiter:
             cv2.imwrite(png_clean, sharp.astype(np.uint8))
 
 
-    def OLD_png_to_pdf(self, png_clean, fn_pdf, resolution):
-        self.syscmd(f"oxipng -o 6 --quiet {png_clean}")
-        if self.ok():
-            pagesize = f"{resolution[0]}ptx{resolution[1]}pt"
-            cmd = f"img2pdf --pagesize {pagesize} {png_clean} -o {fn_pdf}"
-            self.syscmd(cmd)
-
     def png_to_pdf(self, png_clean, fn_pdf, resolution):
         png_4bit = png_clean.replace(".png", "-4bit.png")
+        jp2 = png_clean.replace(".png", "-r25.jp2")
 
         self.syscmd(
             f"convert {png_clean} -depth 4 {png_4bit}"
         )
         if self.ok():
+            self.syscmd(
+                f"opj_compress -i {png_4bit} -o {jp2} -r 25"
+            )
+        if self.ok():
             pagesize = f"{resolution[0]}ptx{resolution[1]}pt"
-            cmd = (f"img2pdf --pagesize {pagesize} {png_4bit} -o {fn_pdf}")
+            cmd = (
+                f"img2pdf --pagesize {pagesize} "
+                f"{jp2} -o {fn_pdf}"
+            )
             self.syscmd(cmd)
+
 
     def merge(self):
         cmd = f"cpdf -o {self.out_pdf}"
