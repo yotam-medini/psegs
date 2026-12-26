@@ -121,16 +121,12 @@ class BarenReiter:
 
 
     def png_to_pdf(self, png_clean, fn_pdf, resolution):
-        png_4bit = png_clean.replace(".png", "-4bit.png")
         jp2 = png_clean.replace(".png", "-r25.jp2")
 
         self.syscmd(
-            f"convert {png_clean} -depth 4 {png_4bit}"
+            f"opj_compress -i {png_clean} -o {jp2} -r 25"
         )
-        if self.ok():
-            self.syscmd(
-                f"opj_compress -i {png_4bit} -o {jp2} -r 25"
-            )
+
         if self.ok():
             pagesize = f"{resolution[0]}ptx{resolution[1]}pt"
             cmd = (
