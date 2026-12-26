@@ -29,10 +29,15 @@ class BarenReiter:
         firstnum,
         tmpdir,
         dpi=360,
-        jp2_ratio=55,
-        white_snap=242.0,
+        jp2_ratio=65,
+        max_jp2_ratio=150,
+        black_point=192.0,
+        white_point=226.0,
+        ink_gamma=2.15,
+        ink_boost=0.45,
+        white_snap=244.0,
         codec="jp2",
-        target_ratio=1.05,
+        target_ratio=1.02,
         auto_size=True,
     ):
         self.rc = 0
@@ -44,6 +49,11 @@ class BarenReiter:
         self.tmpdir = tmpdir
         self.dpi = dpi
         self.jp2_ratio = jp2_ratio
+        self.max_jp2_ratio = max_jp2_ratio
+        self.black_point = black_point
+        self.white_point = white_point
+        self.ink_gamma = ink_gamma
+        self.ink_boost = ink_boost
         self.white_snap = white_snap
         self.codec = codec
         self.target_ratio = target_ratio
@@ -130,22 +140,30 @@ class BarenReiter:
         background = cv2.GaussianBlur(gray, (0, 0), sigmaX=sigma_bg, sigmaY=sigma_bg)
         flat = np.clip(gray * (255.0 / np.maximum(background, 1.0)), 0.0, 255.0)
 
-        # Lift light paper toward 255 while keeping dark ink/staves intact.
-        black_point = 175.0
-        white_point = 232.0
-        lifted = np.where(
-            flat <= black_point,
-            flat,
-            np.where(
-                flat >= white_point,
-                255.0,
-                black_point + (flat - black_point) * (255.0 - black_point) / (white_point - black_point),
-            ),
+        # Darken ink/staves/text below black_point; lift paper/pencil haze above it.
+        bp = max(1.0, self.black_point)
+        wp = max(bp + 1.0, self.white_point)
+
+        darkened = bp * np.power(np.clip(flat / bp, 0.0, 1.0), self.ink_gamma)
+        lifted = bp + ((flat - bp) * (255.0 - bp) / (wp - bp))
+
+        curved = np.where(
+            flat <= bp,
+            darkened,
+            np.where(flat >= wp, 255.0, lifted),
         )
 
+        # Protect thin vocal staves and lyrics from mid-gray washout via subtle local erosion.
+        if self.ink_boost > 0.0:
+            kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+            eroded = cv2.erode(curved.astype(np.uint8), kernel, iterations=1).astype(np.float32)
+            ink_weight = np.clip((bp - flat) / max(bp - 40.0, 1.0), 0.0, 1.0)
+            ink_weight = np.power(ink_weight, 0.7) * self.ink_boost
+            curved = np.minimum(curved, curved * (1.0 - ink_weight) + eroded * ink_weight)
+
         # Mild unsharp mask, then feathered snap to pure white (255).
-        blur = cv2.GaussianBlur(lifted, (0, 0), 1.0)
-        sharp = np.clip(lifted + 0.25 * (lifted - blur), 0.0, 255.0)
+        blur = cv2.GaussianBlur(curved, (0, 0), 1.0)
+        sharp = np.clip(curved + 0.30 * (curved - blur), 0.0, 255.0)
 
         mask = (sharp >= self.white_snap).astype(np.float32)
         mask = cv2.GaussianBlur(mask, (0, 0), 0.8)
@@ -192,9 +210,9 @@ class BarenReiter:
         budget = int(orig_size * self.target_ratio)
         current_size = os.path.getsize(fn_pdf)
         attempts = 0
-        while current_size > budget and ratio < 160 and attempts < 6:
+        while current_size > budget and ratio < self.max_jp2_ratio and attempts < 8:
             attempts += 1
-            next_ratio = min(160, int(ratio * 1.45) + 1)
+            next_ratio = min(self.max_jp2_ratio, int(ratio * 1.25) + 1)
             if next_ratio == ratio:
                 break
             ratio = next_ratio
@@ -248,13 +266,18 @@ if __name__ == "__main__":
     parser.add_argument("-firstnum", type=int, default=1, help="First internal number")
     parser.add_argument("-tmpdir", default="/tmp", help="Temporary directory")
     parser.add_argument("-r", "--dpi", type=int, default=360, help="Render DPI")
-    parser.add_argument("--jp2-ratio", type=int, default=55, help="Initial OpenJPEG ratio")
-    parser.add_argument("--white-snap", type=float, default=242.0, help="Snap threshold to 255")
+    parser.add_argument("--jp2-ratio", type=int, default=65, help="Initial OpenJPEG ratio")
+    parser.add_argument("--max-jp2-ratio", type=int, default=150, help="Max OpenJPEG ratio during auto-size")
+    parser.add_argument("--black-point", type=float, default=192.0, help="Ink darkening ceiling")
+    parser.add_argument("--white-point", type=float, default=226.0, help="Paper lift ceiling")
+    parser.add_argument("--ink-gamma", type=float, default=2.15, help="Gamma (>1) for blacker ink")
+    parser.add_argument("--ink-boost", type=float, default=0.45, help="Local erosion blend for thin staves/text")
+    parser.add_argument("--white-snap", type=float, default=244.0, help="Snap threshold to 255")
     parser.add_argument("--codec", choices=["jp2", "flate"], default="jp2", help="PDF image stream")
     parser.add_argument(
         "--target-ratio",
         type=float,
-        default=1.05,
+        default=1.02,
         help="Max output/input page byte ratio when --auto-size is enabled",
     )
     parser.add_argument(
@@ -274,6 +297,11 @@ if __name__ == "__main__":
         tmpdir=args.tmpdir,
         dpi=args.dpi,
         jp2_ratio=args.jp2_ratio,
+        max_jp2_ratio=args.max_jp2_ratio,
+        black_point=args.black_point,
+        white_point=args.white_point,
+        ink_gamma=args.ink_gamma,
+        ink_boost=args.ink_boost,
         white_snap=args.white_snap,
         codec=args.codec,
         target_ratio=args.target_ratio,
