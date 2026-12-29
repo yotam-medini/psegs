@@ -47,7 +47,7 @@ cpdf -i ${BAREN} 290 -stdout | \
 ls -lG ${BAREN290}
 
 rm -f ${TARGET}
-cpdf -o ${TARGET} \
+cpdf -merge \
   ${BAREN} 303-314 \
   ${BAREN} 273-289 ${BAREN290} \
   ${LILYDIR}/o_haupt.pdf \
@@ -61,6 +61,9 @@ cpdf -o ${TARGET} \
   ${BAREN} 99-102 \
   ${LILYDIR}/wenn_ich_einmal.pdf \
   ${BAREN} 103-123 \
-  ${BAREN} 11-30
+  ${BAREN} 11-30 \
+  -stdout | \
+  cpdf -stdin \
+  -scale-to-fit a4portrait -o ${TARGET}
 
 ls -lG ${TARGET}
